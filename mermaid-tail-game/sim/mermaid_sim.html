@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<!--
+  Mermaid Tail Game — browser simulator.
+
+  A faithful port of ../main/game.c so the animation and controls can be
+  tuned without flashing the ESP32-S3-BOX-3. Drag on the "screen" (mouse or
+  touch) exactly like on the device; arrow keys also work.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mermaid Tail Game — ESP32-S3-BOX-3 simulator</title>
+<style>
+  body { background: #1b2233; color: #cfd8ea; font-family: system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  #frame { background: #2a3143; padding: 18px 18px 26px; border-radius: 18px;
+           box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+  canvas { display: block; border-radius: 6px; image-rendering: pixelated;
+           width: 640px; height: 480px; touch-action: none; cursor: grab; }
+  p { max-width: 640px; margin: 0; font-size: 14px; line-height: 1.5; color: #93a1bd; }
+</style>
+</head>
+<body>
+<h1>🧜‍♀️ Mermaid Tail Game — 320×240 device screen preview</h1>
+<div id="frame"><canvas id="lcd" width="320" height="240"></canvas></div>
+<p><b>Swipe / drag</b> on the screen: sideways swipes wiggle her tail left–right and she
+scoots that way; up–down swipes make her dive or rise. Hold your finger down and she
+gently follows it. Arrow keys work too.</p>
+<script>
+"use strict";
+const W = 320, H = 240;
+const cv = document.getElementById("lcd");
+const cx = cv.getContext("2d");
+
+/* ---- colors (match game.c) ---- */
+const C_SKIN = "rgb(255,205,170)", C_SKIN_DK = "rgb(225,165,130)";
+const C_HAIR = "rgb(215,60,45)",   C_HAIR_DK = "rgb(180,40,35)";
+const C_TAIL = "rgb(40,200,140)",  C_TAIL_DK = "rgb(20,150,105)";
+const C_SHELL = "rgb(190,120,220)", C_EYE = "rgb(40,35,45)";
+const C_MOUTH = "rgb(200,80,80)",  C_BUBBLE = "rgb(200,235,255)";
+const C_SAND = "rgb(235,210,150)", C_SAND_DK = "rgb(210,180,120)";
+const C_WEED = "rgb(30,160,90)",   C_BLUSH = "rgb(255,170,160)";
+
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+
+/* ---- state (mirrors struct G in game.c) ---- */
+const G = {
+  t: 0, mx: W * 0.5, my: H * 0.45, vx: 0, vy: 0,
+  phase: 0, amp: 0.3, facing: 1, pitch: 0,
+  touchDown: false, tx: 0, ty: 0, hadPrev: false,
+  bubbles: [],
+};
+const N_BUBBLES = 14;
+
+function gameTouch(pressed, x, y) {
+  if (pressed && G.hadPrev) {
+    const dx = x - G.tx, dy = y - G.ty;
+    G.vx += dx * 7; G.vy += dy * 7;
+    G.amp = clamp(G.amp + (Math.abs(dx) + Math.abs(dy)) * 0.05, 0, 1);
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 1) G.facing = dx > 0 ? 1 : -1;
+  }
+  G.hadPrev = pressed;
+  G.touchDown = pressed;
+  G.tx = x; G.ty = y;
+}
+
+function spawnBubble(x, y, rmin, rmax) {
+  if (G.bubbles.length >= N_BUBBLES) return;
+  G.bubbles.push({ x, y, r: rmin + Math.random() * (rmax - rmin),
+                   speed: 20 + Math.random() * 30, wob: Math.random() * 6.28 });
+}
+
+function gameUpdate(dt) {
+  G.t += dt;
+  if (G.touchDown) {
+    G.vx += clamp(G.tx - G.mx, -60, 60) * 2.2 * dt;
+    G.vy += clamp(G.ty - G.my, -60, 60) * 2.2 * dt;
+  }
+  G.mx += G.vx * dt; G.my += G.vy * dt;
+  const damp = 1 - clamp(2.4 * dt, 0, 0.9);
+  G.vx *= damp; G.vy *= damp;
+
+  if (G.mx < 55)     { G.mx = 55;     G.vx = Math.abs(G.vx) * 0.4; }
+  if (G.mx > W - 45) { G.mx = W - 45; G.vx = -Math.abs(G.vx) * 0.4; }
+  if (G.my < 40)     { G.my = 40;     G.vy = Math.abs(G.vy) * 0.4; }
+  if (G.my > H - 55) { G.my = H - 55; G.vy = -Math.abs(G.vy) * 0.4; }
+
+  G.my += Math.sin(G.t * 1.8) * 5 * dt;
+
+  const ptarget = clamp(G.vy * 0.0045, -0.55, 0.55);
+  G.pitch += (ptarget - G.pitch) * clamp(5 * dt, 0, 1);
+
+  G.phase += (3.5 + 16 * G.amp) * dt;
+  G.amp = clamp(G.amp - 0.8 * dt, 0.22, 1);
+
+  if (Math.random() < 0.8 * dt) spawnBubble(Math.random() * W, H - 20, 2, 4);
+  if (G.amp > 0.5 && Math.random() < 6 * G.amp * dt)
+    spawnBubble(G.mx - G.facing * 45, G.my + Math.random() * 10 - 5, 1.5, 3);
+  for (const b of G.bubbles) {
+    b.y -= b.speed * dt;
+    b.x += Math.sin(G.t * 3 + b.wob) * 12 * dt;
+  }
+  G.bubbles = G.bubbles.filter(b => b.y > -5);
+}
+
+/* ---- drawing (same primitives as game.c) ---- */
+function circle(x, y, r, c) { cx.fillStyle = c; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); }
+function tri(x0, y0, x1, y1, x2, y2, c) {
+  cx.fillStyle = c; cx.beginPath();
+  cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.lineTo(x2, y2); cx.fill();
+}
+function ringc(x, y, r, c) { cx.strokeStyle = c; cx.lineWidth = 1.6; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.stroke(); }
+
+let tfCs = 1, tfSn = 0;
+function tf(lx, ly) {
+  return [G.mx + G.facing * (lx * tfCs - ly * tfSn), G.my + (lx * tfSn + ly * tfCs)];
+}
+function tfCircle(lx, ly, r, c) { const [x, y] = tf(lx, ly); circle(x, y, r, c); }
+
+function drawBackground() {
+  const grad = cx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, "rgb(70,190,235)");
+  grad.addColorStop(1, "rgb(15,60,120)");
+  cx.fillStyle = grad;
+  cx.fillRect(0, 0, W, H);
+
+  cx.fillStyle = C_SAND;
+  cx.fillRect(0, H - 18, W, 18);
+  circle(60, H - 16, 5, C_SAND_DK);
+  circle(210, H - 13, 4, C_SAND_DK);
+  circle(285, H - 17, 6, C_SAND_DK);
+
+  for (let w = 0; w < 3; w++) {
+    const wx = [35, 160, 290][w];
+    for (let i = 0; i < 9; i++) {
+      const yy = H - 14 - i * 8;
+      const xx = wx + Math.sin(G.t * 1.6 + w * 2.1 + i * 0.55) * (2 + i * 1.1);
+      circle(xx, yy, 4.5 - i * 0.3, C_WEED);
+    }
+  }
+}
+
+function drawMermaid() {
+  const pitch = G.pitch * G.facing;
+  tfCs = Math.cos(pitch); tfSn = Math.sin(pitch);
+
+  /* tail */
+  let tip = [0, 0], prev = [0, 0];
+  for (let i = 1; i <= 8; i++) {
+    const lx = -i * 5.5;
+    const ly = Math.sin(G.phase - i * 0.55) * G.amp * i * i * 0.30;
+    tfCircle(lx, ly, 8.5 - i * 0.8, (i & 1) ? C_TAIL : C_TAIL_DK);
+    prev = tip; tip = tf(lx, ly);
+  }
+
+  /* fluke */
+  {
+    let dx = tip[0] - prev[0], dy = tip[1] - prev[1];
+    let len = Math.hypot(dx, dy);
+    if (len < 0.01) { dx = -G.facing; dy = 0; len = 1; }
+    dx /= len; dy /= len;
+    const px = -dy, py = dx;
+    const bx = tip[0] + dx * 14, by = tip[1] + dy * 14;
+    tri(tip[0], tip[1], bx + px * 13, by + py * 13, bx + px * 3, by + py * 3, C_TAIL);
+    tri(tip[0], tip[1], bx - px * 13, by - py * 13, bx - px * 3, by - py * 3, C_TAIL_DK);
+  }
+
+  /* hip + torso */
+  tfCircle(0, 0, 8.5, C_TAIL);
+  tfCircle(4, -1, 7.5, C_SKIN);
+  tfCircle(9, -2, 7, C_SKIN);
+  tfCircle(14, -3, 6.5, C_SKIN);
+
+  /* seashell top */
+  tfCircle(12, -6, 3.2, C_SHELL);
+  tfCircle(16, -5, 3.2, C_SHELL);
+
+  /* arm */
+  tfCircle(18, 1, 2.6, C_SKIN_DK);
+  tfCircle(21, 3, 2.2, C_SKIN_DK);
+
+  /* flowing hair */
+  for (let i = 0; i < 4; i++) {
+    const lx = 16 - i * 5.5;
+    const ly = -14 + i * 1.6 + Math.sin(G.t * 2.5 - i * 0.8) * 1.8;
+    tfCircle(lx, ly, 6 - i * 0.7, (i & 1) ? C_HAIR_DK : C_HAIR);
+  }
+
+  /* head + face */
+  tfCircle(24, -12, 8, C_SKIN);
+  tfCircle(21, -18, 5.5, C_HAIR);
+  tfCircle(26, -18.5, 4.5, C_HAIR);
+  tfCircle(27.5, -13, 1.5, C_EYE);
+  tfCircle(29, -9.5, 1.3, C_MOUTH);
+  tfCircle(24.5, -9.5, 1.6, C_BLUSH);
+}
+
+function render() {
+  drawBackground();
+  drawMermaid();
+  for (const b of G.bubbles) ringc(b.x, b.y, b.r, C_BUBBLE);
+}
+
+/* ---- input: mouse/touch drag, like the device touchscreen ---- */
+let pointerDown = false, pointerX = 0, pointerY = 0;
+function toScreen(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height)];
+}
+cv.addEventListener("pointerdown", e => { [pointerX, pointerY] = toScreen(e); pointerDown = true; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => { if (pointerDown) [pointerX, pointerY] = toScreen(e); });
+cv.addEventListener("pointerup",   () => { pointerDown = false; });
+cv.addEventListener("pointercancel", () => { pointerDown = false; });
+
+/* arrow keys: fake short swipes */
+window.addEventListener("keydown", e => {
+  const kick = { ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowUp: [0, -40], ArrowDown: [0, 40] }[e.key];
+  if (!kick) return;
+  e.preventDefault();
+  G.vx += kick[0] * 7; G.vy += kick[1] * 7;
+  G.amp = clamp(G.amp + 0.5, 0, 1);
+  if (kick[0]) G.facing = kick[0] > 0 ? 1 : -1;
+});
+
+/* ---- main loop (30 fps like the device) ---- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  gameTouch(pointerDown, pointerX, pointerY);
+  gameUpdate(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

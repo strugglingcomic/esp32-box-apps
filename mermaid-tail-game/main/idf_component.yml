@@ -1,0 +1,5 @@
+dependencies:
+  idf: ">=5.1"
+  # ESP32-S3-BOX-3 board support (display + touch), LVGL-free variant —
+  # we draw straight into an RGB565 framebuffer.
+  espressif/esp-box-3_noglib: "^3.2.0"
