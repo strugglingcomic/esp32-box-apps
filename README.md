@@ -11,7 +11,7 @@ can be built and flashed standalone. The app *cores* are written as portable C
 - compiled on a **host PC** (`-DGAME_HOST`) for testing,
 - embedded into the [Willow](https://github.com/strugglingcomic/willow) voice
   assistant firmware as launchable "easter egg" apps (Solitaire-with-Windows
-  style) via the `willow_apps` component in that fork.
+  style) via `main/apps/` on that fork's `feature/willow-apps` branch.
 
 ## Apps
 
