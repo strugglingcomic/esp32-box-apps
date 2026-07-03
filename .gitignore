@@ -10,3 +10,4 @@ managed_components/
 .idea/
 *.swp
 .DS_Store
+tools/sdl-runner/build/

@@ -42,12 +42,12 @@ idf.py -p /dev/ttyACM0 flash monitor   # BOX-3 shows up as USB CDC (ttyACM*)
 
 Two options:
 
-1. **Browser:** open `sim/mermaid_sim.html`.
-2. **Host render of the real C code** (what runs on the device, minus the BSP
-   glue): compile `main/game.c` with `-DGAME_HOST` plus a small `main()` that
-   calls `game_init` / `game_touch` / `game_update` / `game_render` and dumps
-   the RGB565 framebuffer. `GAME_HOST` disables the byte swap that the SPI
-   panel needs, giving natural RGB565.
+1. **SDL2 runner (real C core):** `cd ../tools/sdl-runner && make
+   APP=mermaid-tail-game && ./build/mermaid-tail-game-sdl` — desktop window,
+   mouse as touch. `GAME_HOST` disables the byte swap that the SPI panel
+   needs, giving natural RGB565.
+2. **Browser:** open `sim/mermaid_sim.html` (a JS port — convenient, but the
+   SDL runner is ground truth).
 
 ## Troubleshooting
 

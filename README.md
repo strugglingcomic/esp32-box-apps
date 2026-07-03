@@ -40,12 +40,22 @@ idf.py -p /dev/ttyACM0 flash monitor   # BOX-3 enumerates as USB CDC (ttyACM*)
 
 ## Developing without the device
 
-1. **Browser sim** — each app ships a `sim/*.html` port of its core logic.
+1. **SDL2 runner (preferred)** — runs the *real* `game.c` core in a desktop
+   window, mouse as touch. Unlike the HTML sims it can't drift from device code:
+   ```sh
+   cd tools/sdl-runner
+   make APP=mermaid-tail-game          # needs sdl2 (brew install sdl2)
+   ./build/mermaid-tail-game-sdl      # Esc quits; --scale 3 for bigger
+   ./build/mermaid-tail-game-sdl --frames 90 --snapshot out.ppm   # headless
+   ```
+2. **Browser sim** — each app ships a `sim/*.html` port of its core logic.
    Open in any browser; mouse-drag or touch stands in for the touchscreen.
-2. **Host build of the real core** — compile the app's `game.c` with
-   `-DGAME_HOST` and a small harness that dumps the RGB565 framebuffer.
-3. **Emulator** — see each app's README; Wokwi / QEMU notes live alongside the
-   app they apply to.
+   Fastest to share, but it's a port — treat the SDL runner as ground truth.
+3. **Emulator** — Wokwi supports ESP-IDF on ESP32-S3 (no GT911/BSP emulation;
+   needs alternate glue), and Espressif QEMU has a virtual RGB panel. Notes
+   live alongside the app they apply to. Full Willow firmware can't be
+   emulated (no mic/WiFi emulation) — final integration testing needs the
+   device.
 
 ## App conventions
 
